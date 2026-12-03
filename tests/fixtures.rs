@@ -6,7 +6,14 @@ use rustery_monitor::model::{Confirm, Instance, Kind, Outcome, Place, Row, Rules
 use rustery_monitor::win::{self, Me};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
+
+/// These tests start and look for programs with the same names, so they take turns.
+fn alone() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 struct Lab {
     dir: PathBuf,
@@ -148,6 +155,7 @@ impl Drop for Lab {
 
 #[test]
 fn cli_stop_leaves_shell_sibling_and_desktop() {
+    let _alone = alone();
     let mut lab = Lab::new("cli");
     let (desktop, helper) = (lab.exe("desktop"), lab.exe("desktop"));
     let desktop = lab.spawn(&desktop, &[]);
@@ -187,6 +195,7 @@ fn cli_stop_leaves_shell_sibling_and_desktop() {
 
 #[test]
 fn both_with_an_early_exit_and_a_stale_instance() {
+    let _alone = alone();
     let mut lab = Lab::new("both");
     let exe = lab.exe("desktop");
     let desktop = lab.spawn(&exe, &[]);
@@ -221,6 +230,7 @@ fn both_with_an_early_exit_and_a_stale_instance() {
 
 #[test]
 fn session_survives_its_own_update() {
+    let _alone = alone();
     let mut lab = Lab::new("rename");
     lab.shell();
     let before = lab.until("session", |s| s.count(Kind::ClaudeCli) == 1);
@@ -253,6 +263,7 @@ fn gone_soon(name: &str, pid: u32) {
 
 #[test]
 fn stalled_helper_is_ended() {
+    let _alone = alone();
     let root = std::env::var("SystemRoot").unwrap();
     let ping = format!("{root}\\System32\\ping.exe");
     let me = std::process::id();
@@ -281,6 +292,7 @@ fn stalled_helper_is_ended() {
 
 #[test]
 fn helper_cannot_start_anything() {
+    let _alone = alone();
     let root = std::env::var("SystemRoot").unwrap();
     let cmd = format!("{root}\\System32\\cmd.exe");
     // The child would take ten minutes. The shell goes on at once because it never starts.
@@ -292,6 +304,7 @@ fn helper_cannot_start_anything() {
 
 #[test]
 fn helper_output_is_bounded() {
+    let _alone = alone();
     let root = std::env::var("SystemRoot").unwrap();
     let cmd = format!("{root}\\System32\\cmd.exe");
     let flood = format!("for /l %i in (1,1,30000) do @echo {}", "x".repeat(60));
@@ -310,6 +323,7 @@ fn helper_output_is_bounded() {
 
 #[test]
 fn claude_lookup_is_never_a_session() {
+    let _alone = alone();
     let lab = Lab::new("quota");
     let exe = lab.exe("cli").display().to_string();
     let me = std::process::id();
