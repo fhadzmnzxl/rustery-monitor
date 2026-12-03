@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version
+        shell: pwsh
+        run: |
+          [xml]$manifest = Get-Content app.manifest -Raw
+          $version = "v" + $manifest.assembly.assemblyIdentity.version
+          if ($version -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, app.manifest $version" }
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - run: cargo +stable test --locked --all-targets
+      - run: cargo +stable build --locked --release
+      - name: Publish the executable with its hash
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = "target/release/rustery-monitor.exe"
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          "$hash  rustery-monitor.exe" | Set-Content rustery-monitor.exe.sha256
+          gh release create $env:GITHUB_REF_NAME $exe rustery-monitor.exe.sha256 LICENSE-MIT LICENSE-APACHE --verify-tag --title $env:GITHUB_REF_NAME --notes "See CHANGELOG.md. SHA-256: $hash"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
